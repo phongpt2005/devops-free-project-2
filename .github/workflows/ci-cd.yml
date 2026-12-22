@@ -63,24 +63,36 @@ jobs:
             type=sha,prefix=
             type=raw,value=latest
 
-      - name: 🐳 Build and Push Docker image
+      - name: 🔨 Build Docker image (chưa push)
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ===== 🔐 Trivy Scan: quét trước khi push, fail nếu có lỗ hổng HIGH/CRITICAL đã có bản vá =====
+      - name: 🔍 Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@v0.33.1
+        with:
+          image-ref: 'ghcr.io/${{ github.repository }}:latest'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: 🐳 Push Docker image to GHCR
         uses: docker/build-push-action@v5
         with:
           context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-      # ===== 🔐 Trivy Scan =====
-      - name: 🔍 Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
-        with:
-          image-ref: 'ghcr.io/${{ github.repository }}:latest'
-          format: 'table'
-          exit-code: '0'
-          ignore-unfixed: true  
-          vuln-type: 'os,library'
-          severity: 'CRITICAL,HIGH'
+          cache-from: type=gha
 
   # ===== JOB 3: Deploy to Render =====
     # ===== JOB 3: Deploy =====
