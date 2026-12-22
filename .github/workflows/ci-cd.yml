@@ -74,32 +74,23 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # ===== Liệt kê lỗ hổng HIGH/CRITICAL thành annotation để dễ đọc =====
-      - name: 📄 Trivy report (liệt kê lỗ hổng)
-        uses: aquasecurity/trivy-action@v0.33.1
-        with:
-          image-ref: 'ghcr.io/${{ github.repository }}:latest'
-          format: 'json'
-          output: 'trivy-report.json'
-          exit-code: '0'
-          ignore-unfixed: true
-          vuln-type: 'os,library'
-          severity: 'CRITICAL,HIGH'
-
-      - name: 📋 Hiển thị lỗ hổng
+      # ===== 🔐 Trivy: quét image trước khi push, fail nếu có lỗ hổng HIGH/CRITICAL đã có bản vá =====
+      - name: 🔍 Trivy scan
         run: |
-          jq -r '.Results[]? | .Target as $t | .Vulnerabilities[]? | "::error title=\(.Severity) \(.VulnerabilityID)::\($t) | \(.PkgName) \(.InstalledVersion) -> fixed \(.FixedVersion)"' trivy-report.json | head -40
-
-      # ===== 🔐 Trivy Scan: quét trước khi push, fail nếu có lỗ hổng HIGH/CRITICAL đã có bản vá =====
-      - name: 🔍 Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@v0.33.1
-        with:
-          image-ref: 'ghcr.io/${{ github.repository }}:latest'
-          format: 'table'
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: 'os,library'
-          severity: 'CRITICAL,HIGH'
+          docker images
+          set +e
+          out=$(docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -e TRIVY_DB_REPOSITORY=public.ecr.aws/aquasecurity/trivy-db:2 \
+            -e TRIVY_JAVA_DB_REPOSITORY=public.ecr.aws/aquasecurity/trivy-java-db:1 \
+            aquasec/trivy:latest image --severity HIGH,CRITICAL --ignore-unfixed \
+            --pkg-types os,library --exit-code 1 --no-progress \
+            "ghcr.io/${{ github.repository }}:latest" 2>&1)
+          rc=$?
+          set -e
+          echo "$out"
+          msg=$(echo "$out" | tail -40 | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::notice title=trivy exit code $rc::$msg"
+          exit $rc
 
       - name: 🐳 Push Docker image to GHCR
         uses: docker/build-push-action@v5
