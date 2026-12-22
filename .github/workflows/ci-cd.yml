@@ -88,7 +88,7 @@ jobs:
           rc=$?
           set -e
           echo "$out"
-          msg=$(echo "$out" | tail -40 | sed ':a;N;$!ba;s/\n/%0A/g')
+          msg=$(echo "$out" | grep -v -E 'node-pkg|^├' | tail -40 | sed ':a;N;$!ba;s/\n/%0A/g')
           echo "::notice title=trivy exit code $rc::$msg"
           exit $rc
 
