@@ -74,6 +74,22 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # ===== Liệt kê lỗ hổng HIGH/CRITICAL thành annotation để dễ đọc =====
+      - name: 📄 Trivy report (liệt kê lỗ hổng)
+        uses: aquasecurity/trivy-action@v0.33.1
+        with:
+          image-ref: 'ghcr.io/${{ github.repository }}:latest'
+          format: 'json'
+          output: 'trivy-report.json'
+          exit-code: '0'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: 📋 Hiển thị lỗ hổng
+        run: |
+          jq -r '.Results[]? | .Target as $t | .Vulnerabilities[]? | "::error title=\(.Severity) \(.VulnerabilityID)::\($t) | \(.PkgName) \(.InstalledVersion) -> fixed \(.FixedVersion)"' trivy-report.json | head -40
+
       # ===== 🔐 Trivy Scan: quét trước khi push, fail nếu có lỗ hổng HIGH/CRITICAL đã có bản vá =====
       - name: 🔍 Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@v0.33.1
